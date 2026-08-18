@@ -5,6 +5,8 @@ VisualStudioVersion = 15.0.28307.572
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "UIThreadInvokeExample", "UIThreadInvokeExample\UIThreadInvokeExample.csproj", "{7573F5F1-C97F-429C-B29F-F65EDB5A2B2C}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "UIThreadInvokeExample.Tests", "UIThreadInvokeExample.Tests\UIThreadInvokeExample.Tests.csproj", "{EE5B76F4-76A1-4D9E-B5C4-FE01EB81B7A0}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -15,6 +17,10 @@ Global
 		{7573F5F1-C97F-429C-B29F-F65EDB5A2B2C}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{7573F5F1-C97F-429C-B29F-F65EDB5A2B2C}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{7573F5F1-C97F-429C-B29F-F65EDB5A2B2C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{EE5B76F4-76A1-4D9E-B5C4-FE01EB81B7A0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{EE5B76F4-76A1-4D9E-B5C4-FE01EB81B7A0}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{EE5B76F4-76A1-4D9E-B5C4-FE01EB81B7A0}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{EE5B76F4-76A1-4D9E-B5C4-FE01EB81B7A0}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

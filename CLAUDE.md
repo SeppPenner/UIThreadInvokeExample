@@ -9,11 +9,13 @@ once per worker kind. The repository is a code example, it is **not** published 
 and it has **no** installer: no `GeneratePackageOnBuild`, no push script, no `Setup` folder, no
 `.iss`. Consumers copy `UiThreadInvokeClass.cs` into their own project.
 
-One solution `src/UIThreadInvokeExample.sln` with exactly one project:
+One solution `src/UIThreadInvokeExample.sln` with exactly two projects:
 
 - `src/UIThreadInvokeExample/UIThreadInvokeExample.csproj`, `OutputType` `WinExe`,
   `UseWindowsForms`, `ApplicationIcon` `GUI.ico`. There is no `StartupObject`, the single
   `Program.Main` is found on its own.
+- `src/UIThreadInvokeExample.Tests/UIThreadInvokeExample.Tests.csproj`, MSTest, added in version
+  1.0.8.0. It needs `UseWindowsForms` as well, because the tests work on a real `Control`.
 
 Layout inside `src/UIThreadInvokeExample`:
 
@@ -35,6 +37,18 @@ Layout inside `src/UIThreadInvokeExample`:
 - `GUI.ico` and a second copy of `License.txt`, which is copied to the output directory with
   `CopyToOutputDirectory=Always`.
 
+Layout inside `src/UIThreadInvokeExample.Tests`:
+
+- `UiThreadInvokeClassTests.cs`: the five tests around `UiThreadInvoke`. Code handed in on the UI
+  thread, code handed in from another thread, a disposed control, an exception thrown by the invoked
+  code, and a control that has no window handle at all.
+- `UiThreadHost.cs`: the fixture the tests need. `InvokeRequired` and `Invoke` only mean something
+  when a window handle was created on a different thread, so this class starts an STA thread, creates
+  a `Form` there, reads its `Handle` to force the handle without showing the form, and runs
+  `Application.Run()` as the message loop. `Dispose` disposes the form on its own thread and then
+  ends the loop.
+- `GlobalUsings.cs`: all usings of the test project.
+
 Repository root: `README.md` (spelled in capitals, the badges and one sentence about the example),
 `Changelog.md`, `License.txt` (MIT), `.gitattributes` and `.gitignore`. The `.editorconfig` sits in
 `src`, not in the root. There is no `.github` folder, no `Updating.md`, no `HowToUse.md` and no
@@ -46,10 +60,15 @@ screenshots.
 dotnet build src/UIThreadInvokeExample.sln
 ```
 
-- Single target framework `net10.0-windows`, no multi-targeting. `RuntimeIdentifiers` is set to
-  `win-x64` although nothing in the repository publishes.
-- All build properties live directly in the single `.csproj`. There is **no**
-  `Directory.Build.props` in this repository.
+```powershell
+dotnet test src/UIThreadInvokeExample.sln
+```
+
+- Single target framework `net10.0-windows` in both projects, no multi-targeting.
+  `RuntimeIdentifiers` is set to `win-x64` in the application although nothing in the repository
+  publishes.
+- All build properties live directly in the two `.csproj` files and are duplicated there. There is
+  **no** `Directory.Build.props` in this repository.
 - `TreatWarningsAsErrors` is enabled, so every warning breaks the build, NuGet warnings (`NU****`)
   from restore included. A clean build reports zero warnings, keep it that way.
 - `NU1803` (HTTP source usage during restore) is the one warning suppressed via `NoWarn`. Fix
@@ -60,10 +79,18 @@ dotnet build src/UIThreadInvokeExample.sln
 - Restore needs nuget.org. If a private feed is configured globally on the machine and answers 404
   for public packages, restore fails with `NU1301`. Then build with an explicit source:
   `dotnet build src/UIThreadInvokeExample.sln --source https://api.nuget.org/v3/index.json`.
-- There are no tests in this repository, so a behaviour change is verified by building and by
-  starting the executable: type something into the text box, click both buttons, and check that the
-  label picks up the text plus a random number while the controls are disabled during the run.
-  Never claim a run happened without running it.
+- Tests are MSTest, in the single test project `src/UIThreadInvokeExample.Tests`, which follows the
+  same package set as the sibling repositories: `Microsoft.NET.Test.Sdk`, `MSTest.TestAdapter`,
+  `MSTest.TestFramework`, `coverlet.collector` and `GitVersion.MsBuild`. `dotnet test` runs 5 tests,
+  they need no network and no fixture outside the repository. Every one of them creates its own UI
+  thread with an invisible form and ends it again, so a test run leaves nothing behind and nothing
+  appears on screen.
+- The tests cover `UiThreadInvoke`, they cannot cover the form. A behaviour change in
+  `UIThreadInvokeTest.cs` is therefore verified by starting the executable: type something into the
+  text box, click both buttons, and check that the label picks up the text plus a random number
+  while the controls are disabled during the run. Closing the window while a run is going belongs to
+  that check, that path used to end the process with an unhandled exception. Never claim a test run
+  or a program start happened without running it.
 
 ## Code conventions
 
@@ -108,6 +135,12 @@ Do not silently "clean up" these, they are existing behaviour:
   for the `BackgroundWorker` and one for the `Thread`. Factoring the shared part out would save
   twenty lines and cost the example its point, which is that both worker kinds need the same
   `UiThreadInvoke` call. A change to one of them belongs in the other as well.
+- **The null forgiving operator in `this.worker.DoWork += this.DoWork!;` carries weight.** The
+  handler declares `object sender`, `DoWorkEventHandler` declares `object?`, so without the `!` the
+  compiler reports CS8622, which `TreatWarningsAsErrors` turns into an error. The two click handlers
+  have the same signature shape and need nothing, because the designer wires them up with an
+  explicit `new System.EventHandler(...)`. Removing the `!` breaks the build, changing the signature
+  to `object?` would work but reaches into the designer file for the click handlers.
 - **The form has no console output.** `OutputType` is `WinExe`, there is no `Console.WriteLine`
   anywhere. Judge a run by the window, not by stdout.
 - **`License.txt` exists twice**, once in the repository root and once inside the project, where it
@@ -117,8 +150,13 @@ Do not silently "clean up" these, they are existing behaviour:
 - **AppVeyor and Snyk badges without any CI in the repository.** `README.md` links an AppVeyor build
   and a Snyk report that are both configured outside of this repository. There is no `.github`
   folder and no pipeline file here.
+- **The solution knows `Any CPU` only.** `dotnet sln add` writes `Debug|x64`, `Debug|x86` and their
+  release counterparts into the solution as a side effect. Those lines were removed by hand when the
+  test project was added, the sibling repositories carry none either. Check the diff of the `.sln`
+  after using that command.
 - **`src/UIThreadInvokeExample.sln.DotSettings`** is tracked and holds nothing but a single
-  ReSharper user dictionary entry (`H_00E4mmer`). Leave it alone.
+  ReSharper user dictionary entry (`H_00E4mmer`). It is the one file in the repository whose single
+  line break is a bare LF, so a well meant conversion to CRLF shows up as a change. Leave it alone.
 - **`.gitattributes` sets `* text=auto`** and has every rule of the Visual Studio template below it
   commented out. Any binary file added later needs its own rule, otherwise git decides by heuristic
   whether it gets its line endings normalized.
