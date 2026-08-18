@@ -46,7 +46,7 @@ screenshots.
 dotnet build src/UIThreadInvokeExample.sln
 ```
 
-- Single target framework `net9.0-windows`, no multi-targeting. `RuntimeIdentifiers` is set to
+- Single target framework `net10.0-windows`, no multi-targeting. `RuntimeIdentifiers` is set to
   `win-x64` although nothing in the repository publishes.
 - All build properties live directly in the single `.csproj`. There is **no**
   `Directory.Build.props` in this repository.
