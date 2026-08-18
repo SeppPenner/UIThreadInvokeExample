@@ -74,8 +74,8 @@ dotnet test src/UIThreadInvokeExample.sln
 - `NU1803` (HTTP source usage during restore) is the one warning suppressed via `NoWarn`. Fix
   warnings instead of extending that list. `NuGetAudit` and `NuGetAuditMode=all` are on, so a
   vulnerable transitive package fails the build too.
-- Versions come from GitVersion.MsBuild out of the git tags, for example `1.0.8-1` for the first
-  commit after tag `1.0.7`. Never edit a version property or an assembly version by hand.
+- Versions come from GitVersion.MsBuild out of the git tags, for example `1.0.9-1` for the first
+  commit after tag `1.0.8`. Never edit a version property or an assembly version by hand.
 - Restore needs nuget.org. If a private feed is configured globally on the machine and answers 404
   for public packages, restore fails with `NU1301`. Then build with an explicit source:
   `dotnet build src/UIThreadInvokeExample.sln --source https://api.nuget.org/v3/index.json`.
@@ -167,15 +167,15 @@ Do not silently "clean up" these, they are existing behaviour:
 
 1. Make the change.
 2. Add an entry at the top of `Changelog.md` in the existing format:
-   `* **Version 1.0.8.0 (2026-08-18)** : Short description.`
+   `* **Version 1.0.9.0 (2026-08-18)** : Short description.`
 3. Commit that.
-4. Tag the commit with the plain version number, no `v` prefix (`1.0.8`, `1.0.7`, ...). The existing
+4. Tag the commit with the plain version number, no `v` prefix (`1.0.9`, `1.0.8`, ...). The existing
    tags are lightweight tags, create new ones the same way.
 5. Push the commits and the tag.
 
-The version in the `Changelog.md` has four parts (`1.0.8.0`), the tag has three (`1.0.8`).
+The version in the `Changelog.md` has four parts (`1.0.9.0`), the tag has three (`1.0.9`).
 GitVersion turns the tag into the assembly version, so an untagged commit produces something like
-`1.0.8-1+Branch.master.Sha...`. There is no installer to build and no package to push, so the
+`1.0.9-1+Branch.master.Sha...`. There is no installer to build and no package to push, so the
 release ends with the push.
 
 ## Git
