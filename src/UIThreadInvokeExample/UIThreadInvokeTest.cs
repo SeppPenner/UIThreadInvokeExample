@@ -25,6 +25,11 @@ public partial class UiThreadInvokeTest : Form
     private Thread thread;
 
     /// <summary>
+    /// A value indicating whether the running work needs to stop. Set while the form closes.
+    /// </summary>
+    private volatile bool stopRequested;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="UiThreadInvokeTest"/> class.
     /// </summary>
     public UiThreadInvokeTest()
@@ -36,7 +41,31 @@ public partial class UiThreadInvokeTest : Form
         this.worker.DoWork += this.DoWork!;
 
         // Initialize the thread --> More simple than a background worker
-        this.thread = new Thread(this.DoThreadWork);
+        this.thread = new Thread(this.DoThreadWork)
+        {
+            // A background thread does not keep the process alive once the form is closed
+            IsBackground = true
+        };
+    }
+
+    /// <summary>
+    /// Handles the closing of the form.
+    /// </summary>
+    /// <param name="e">The event args.</param>
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        // Ask both workers to stop before the form loses its window handle, otherwise their next
+        // UiThreadInvoke call would run against a form that is already gone
+        this.stopRequested = true;
+
+        if (this.worker.IsBusy)
+        {
+            this.worker.CancelAsync();
+        }
+
+        // Waiting for either of them here would deadlock: they may sit inside Control.Invoke, and
+        // that call needs this very thread to return. So they are only asked to stop
+        base.OnFormClosing(e);
     }
 
     /// <summary>
@@ -48,7 +77,7 @@ public partial class UiThreadInvokeTest : Form
     {
         // Local variable declaration (this variable is only valid in the background worker thread)
         string text;
-        double shit = 0;
+        double randomValue = 0;
 
         // Invoke the UIThread to avoid cross thread exceptions
         this.UiThreadInvoke(
@@ -64,10 +93,21 @@ public partial class UiThreadInvokeTest : Form
                 this.buttonStartThread.Enabled = false;
             });
 
-        // Do some shit to test the application
+        // Keep the background worker busy for a moment, so that the locked controls can be seen
         for (var i = 1; i < 1000000; i++)
         {
-            shit = new Random().NextDouble();
+            // The background worker brings its own cancellation flag, which is what
+            // WorkerSupportsCancellation and CancelAsync in OnFormClosing are for. The controls
+            // stay locked in that case, but the form is on its way out anyway
+            if (this.worker.CancellationPending)
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            // Random.Shared is thread safe and hands out one instance for the whole process, so
+            // the loop does not create a million of them
+            randomValue = Random.Shared.NextDouble();
         }
 
         // Invoke the UIThread to avoid cross thread exceptions
@@ -78,12 +118,12 @@ public partial class UiThreadInvokeTest : Form
                 text = this.textBoxTest.Text;
 
                 // Set value to GUI thread from the background worker
-                this.labelTest.Text = string.Concat(text, " ", shit.ToString(CultureInfo.InvariantCulture));
+                this.labelTest.Text = string.Concat(text, " ", randomValue.ToString(CultureInfo.InvariantCulture));
 
                 // Unlock the text box
                 this.textBoxTest.Enabled = true;
 
-                // Unlock the the background worker button
+                // Unlock the background worker button
                 this.buttonStartBackgroundWorker.Enabled = true;
 
                 // Unlock the thread button
@@ -100,7 +140,7 @@ public partial class UiThreadInvokeTest : Form
     {
         // Local variable declaration (this variable is only valid in the Thread thread)
         string text;
-        double shit = 0;
+        double randomValue = 0;
 
         // Invoke the UIThread to avoid cross thread exceptions
         this.UiThreadInvoke(
@@ -116,10 +156,19 @@ public partial class UiThreadInvokeTest : Form
                 this.buttonStartThread.Enabled = false;
             });
 
-        // Do some shit to test the application
+        // Keep the thread busy for a moment, so that the locked controls can be seen
         for (var i = 1; i < 1000000; i++)
         {
-            shit = new Random().NextDouble();
+            // A plain thread has no cancellation of its own, so the form sets a flag instead. The
+            // controls stay locked in that case, but the form is on its way out anyway
+            if (this.stopRequested)
+            {
+                return;
+            }
+
+            // Random.Shared is thread safe and hands out one instance for the whole process, so
+            // the loop does not create a million of them
+            randomValue = Random.Shared.NextDouble();
         }
 
         // Invoke the UIThread to avoid cross thread exceptions
@@ -130,7 +179,7 @@ public partial class UiThreadInvokeTest : Form
                 text = this.textBoxTest.Text;
 
                 // Set value to GUI thread from the background worker
-                this.labelTest.Text = string.Concat(text, " ", shit.ToString(CultureInfo.InvariantCulture));
+                this.labelTest.Text = string.Concat(text, " ", randomValue.ToString(CultureInfo.InvariantCulture));
 
                 // Unlock the text box
                 this.textBoxTest.Enabled = true;
@@ -165,12 +214,20 @@ public partial class UiThreadInvokeTest : Form
     /// <param name="e">The event args.</param>
     private void ButtonStartThreadClick(object sender, EventArgs e)
     {
-        if (this.thread.ThreadState == ThreadState.Running)
+        // IsAlive is the check that holds: an unstarted or a finished thread is not alive, while a
+        // thread that currently waits inside Control.Invoke still is. ThreadState.Running would
+        // report WaitSleepJoin for exactly that wait and let a second thread start
+        if (this.thread.IsAlive)
         {
             return;
         }
 
-        this.thread = new Thread(this.DoThreadWork);
+        // A thread cannot be started twice, so every run gets its own
+        this.thread = new Thread(this.DoThreadWork)
+        {
+            IsBackground = true
+        };
+
         this.thread.Start();
     }
 }
