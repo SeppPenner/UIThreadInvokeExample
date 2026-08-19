@@ -38,7 +38,9 @@ public partial class UiThreadInvokeTest : Form
 
         // Initialize the background worker
         this.worker.WorkerSupportsCancellation = true;
-        this.worker.DoWork += this.DoWork!;
+        this.worker.WorkerReportsProgress = true;
+        this.worker.DoWork += this.DoWork;
+        this.worker.ProgressChanged += this.ProgressChanged;
 
         // Initialize the thread --> More simple than a background worker
         this.thread = new Thread(this.DoThreadWork)
@@ -69,11 +71,23 @@ public partial class UiThreadInvokeTest : Form
     }
 
     /// <summary>
+    /// Handles the form being closed.
+    /// </summary>
+    /// <param name="e">The event args.</param>
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        // The background worker is the one component of this form that the designer does not know
+        // about, so its Dispose in UIThreadInvokeTest.Designer.cs cannot release it
+        this.worker.Dispose();
+        base.OnFormClosed(e);
+    }
+
+    /// <summary>
     /// Runs the background worker's work.
     /// </summary>
     /// <param name="sender">The sender.</param>
     /// <param name="e">The event args.</param>
-    private void DoWork(object sender, DoWorkEventArgs e)
+    private void DoWork(object? sender, DoWorkEventArgs e)
     {
         // Local variable declaration (this variable is only valid in the background worker thread)
         string text;
@@ -105,6 +119,14 @@ public partial class UiThreadInvokeTest : Form
                 return;
             }
 
+            // Report every ten percent. This is the other thing the background worker brings along:
+            // ProgressChanged is raised on the thread that called RunWorkerAsync, so the handler
+            // needs no UiThreadInvoke of its own
+            if (i % 100000 == 0)
+            {
+                this.worker.ReportProgress(i / 10000);
+            }
+
             // Random.Shared is thread safe and hands out one instance for the whole process, so
             // the loop does not create a million of them
             randomValue = Random.Shared.NextDouble();
@@ -131,6 +153,19 @@ public partial class UiThreadInvokeTest : Form
 
                 // --> See also UIThreadInvokeClass.cs
             });
+    }
+
+    /// <summary>
+    /// Handles the progress reported by the background worker.
+    /// </summary>
+    /// <param name="sender">The sender.</param>
+    /// <param name="e">The event args.</param>
+    private void ProgressChanged(object? sender, ProgressChangedEventArgs e)
+    {
+        // No UiThreadInvoke here, and that is the point: the background worker raises this event on
+        // the thread that started it, which is the UI thread. The plain thread below has nothing of
+        // the kind, every single access there has to be marshalled by hand
+        this.labelTest.Text = string.Concat(e.ProgressPercentage.ToString(CultureInfo.InvariantCulture), " %");
     }
 
     /// <summary>
@@ -199,7 +234,7 @@ public partial class UiThreadInvokeTest : Form
     /// </summary>
     /// <param name="sender">The sender.</param>
     /// <param name="e">The event args.</param>
-    private void ButtonStartBackgroundWorkerClick(object sender, EventArgs e)
+    private void ButtonStartBackgroundWorkerClick(object? sender, EventArgs e)
     {
         if (!this.worker.IsBusy)
         {
@@ -212,7 +247,7 @@ public partial class UiThreadInvokeTest : Form
     /// </summary>
     /// <param name="sender">The sender.</param>
     /// <param name="e">The event args.</param>
-    private void ButtonStartThreadClick(object sender, EventArgs e)
+    private void ButtonStartThreadClick(object? sender, EventArgs e)
     {
         // IsAlive is the check that holds: an unstarted or a finished thread is not alive, while a
         // thread that currently waits inside Control.Invoke still is. ThreadState.Running would
