@@ -12,8 +12,9 @@ and it has **no** installer: no `GeneratePackageOnBuild`, no push script, no `Se
 One solution `src/UIThreadInvokeExample.sln` with exactly two projects:
 
 - `src/UIThreadInvokeExample/UIThreadInvokeExample.csproj`, `OutputType` `WinExe`,
-  `UseWindowsForms`, `ApplicationIcon` `GUI.ico`. There is no `StartupObject`, the single
-  `Program.Main` is found on its own.
+  `UseWindowsForms`, `ApplicationIcon` `GUI.ico`, `Company` `Hämmer Electronics` so that the exe
+  metadata says the same as the file headers. There is no `StartupObject`, the single `Program.Main`
+  is found on its own.
 - `src/UIThreadInvokeExample.Tests/UIThreadInvokeExample.Tests.csproj`, MSTest, added in version
   1.0.8.0. It needs `UseWindowsForms` as well, because the tests work on a real `Control`.
 
@@ -26,7 +27,10 @@ Layout inside `src/UIThreadInvokeExample`:
   the same three steps: disable the controls through `UiThreadInvoke`, burn a million loop
   iterations, write the result back through `UiThreadInvoke` and enable the controls again.
   `DoWork` is the worker path, `DoThreadWork` the thread path, and the two are deliberately near
-  duplicates so that both can be read on their own.
+  duplicates so that both can be read on their own. `ProgressChanged` is the counterpart the thread
+  cannot have: it is raised on the thread that called `RunWorkerAsync` and therefore writes to the
+  label without any `UiThreadInvoke`. `OnFormClosing` asks both workers to stop, `OnFormClosed`
+  disposes the worker.
 - `UIThreadInvokeTest.Designer.cs` and `UIThreadInvokeTest.resx`: designer generated. A
   `TableLayoutPanel` with a text box, a label and the two start buttons, plus the icon as base64 in
   the resx.
@@ -49,10 +53,11 @@ Layout inside `src/UIThreadInvokeExample.Tests`:
   ends the loop.
 - `GlobalUsings.cs`: all usings of the test project.
 
-Repository root: `README.md` (spelled in capitals, the badges and one sentence about the example),
-`Changelog.md`, `License.txt` (MIT), `.gitattributes` and `.gitignore`. The `.editorconfig` sits in
-`src`, not in the root. There is no `.github` folder, no `Updating.md`, no `HowToUse.md` and no
-screenshots.
+Repository root: `README.md` (spelled in capitals, the badges, one sentence about the example and
+since version 1.0.9.0 a `Basic usage` sample plus an `Additional information` section, like the
+sibling repositories), `Changelog.md`, `License.txt` (MIT), `.gitattributes` and `.gitignore`. The
+`.editorconfig` sits in `src`, not in the root. There is no `.github` folder, no `Updating.md`, no
+`HowToUse.md` and no screenshots.
 
 ## Build
 
@@ -64,9 +69,9 @@ dotnet build src/UIThreadInvokeExample.sln
 dotnet test src/UIThreadInvokeExample.sln
 ```
 
-- Single target framework `net10.0-windows` in both projects, no multi-targeting.
-  `RuntimeIdentifiers` is set to `win-x64` in the application although nothing in the repository
-  publishes.
+- Single target framework `net10.0-windows` in both projects, no multi-targeting. There is no
+  `RuntimeIdentifiers` and no publish step, `dotnet publish -r win-x64` restores the runtime pack on
+  demand if anybody ever needs it.
 - All build properties live directly in the two `.csproj` files and are duplicated there. There is
   **no** `Directory.Build.props` in this repository.
 - `TreatWarningsAsErrors` is enabled, so every warning breaks the build, NuGet warnings (`NU****`)
@@ -74,8 +79,8 @@ dotnet test src/UIThreadInvokeExample.sln
 - `NU1803` (HTTP source usage during restore) is the one warning suppressed via `NoWarn`. Fix
   warnings instead of extending that list. `NuGetAudit` and `NuGetAuditMode=all` are on, so a
   vulnerable transitive package fails the build too.
-- Versions come from GitVersion.MsBuild out of the git tags, for example `1.0.9-1` for the first
-  commit after tag `1.0.8`. Never edit a version property or an assembly version by hand.
+- Versions come from GitVersion.MsBuild out of the git tags, for example `1.0.10-1` for the first
+  commit after tag `1.0.9`. Never edit a version property or an assembly version by hand.
 - Restore needs nuget.org. If a private feed is configured globally on the machine and answers 404
   for public packages, restore fails with `NU1301`. Then build with an explicit source:
   `dotnet build src/UIThreadInvokeExample.sln --source https://api.nuget.org/v3/index.json`.
@@ -89,8 +94,10 @@ dotnet test src/UIThreadInvokeExample.sln
   `UIThreadInvokeTest.cs` is therefore verified by starting the executable: type something into the
   text box, click both buttons, and check that the label picks up the text plus a random number
   while the controls are disabled during the run. Closing the window while a run is going belongs to
-  that check, that path used to end the process with an unhandled exception. Never claim a test run
-  or a program start happened without running it.
+  that check, that path used to end the process with an unhandled exception. The worker run is fast
+  enough that its progress steps from `10 %` to `90 %` flash by, so watching them needs a tight
+  sampling loop rather than an eye. Never claim a test run or a program start happened without
+  running it.
 
 ## Code conventions
 
@@ -134,13 +141,12 @@ Do not silently "clean up" these, they are existing behaviour:
 - **`DoWork` and `DoThreadWork` are near duplicates on purpose.** Both bodies do the same thing, one
   for the `BackgroundWorker` and one for the `Thread`. Factoring the shared part out would save
   twenty lines and cost the example its point, which is that both worker kinds need the same
-  `UiThreadInvoke` call. A change to one of them belongs in the other as well.
-- **The null forgiving operator in `this.worker.DoWork += this.DoWork!;` carries weight.** The
-  handler declares `object sender`, `DoWorkEventHandler` declares `object?`, so without the `!` the
-  compiler reports CS8622, which `TreatWarningsAsErrors` turns into an error. The two click handlers
-  have the same signature shape and need nothing, because the designer wires them up with an
-  explicit `new System.EventHandler(...)`. Removing the `!` breaks the build, changing the signature
-  to `object?` would work but reaches into the designer file for the click handlers.
+  `UiThreadInvoke` call. A change to one of them belongs in the other as well, the progress report is
+  the only line that is meant to exist on the worker side alone.
+- **Event handlers take `object? sender`.** The delegates declare the parameter as nullable, so a
+  handler with a plain `object` produces CS8622, which `TreatWarningsAsErrors` turns into an error.
+  Until version 1.0.8.0 a null forgiving `this.DoWork!` papered over that. New handlers follow the
+  delegate instead of adding a `!`.
 - **The form has no console output.** `OutputType` is `WinExe`, there is no `Console.WriteLine`
   anywhere. Judge a run by the window, not by stdout.
 - **`License.txt` exists twice**, once in the repository root and once inside the project, where it
@@ -167,15 +173,15 @@ Do not silently "clean up" these, they are existing behaviour:
 
 1. Make the change.
 2. Add an entry at the top of `Changelog.md` in the existing format:
-   `* **Version 1.0.9.0 (2026-08-18)** : Short description.`
+   `* **Version 1.0.10.0 (2026-08-19)** : Short description.`
 3. Commit that.
-4. Tag the commit with the plain version number, no `v` prefix (`1.0.9`, `1.0.8`, ...). The existing
+4. Tag the commit with the plain version number, no `v` prefix (`1.0.10`, `1.0.9`, ...). The existing
    tags are lightweight tags, create new ones the same way.
 5. Push the commits and the tag.
 
-The version in the `Changelog.md` has four parts (`1.0.9.0`), the tag has three (`1.0.9`).
+The version in the `Changelog.md` has four parts (`1.0.10.0`), the tag has three (`1.0.10`).
 GitVersion turns the tag into the assembly version, so an untagged commit produces something like
-`1.0.9-1+Branch.master.Sha...`. There is no installer to build and no package to push, so the
+`1.0.10-1+Branch.master.Sha...`. There is no installer to build and no package to push, so the
 release ends with the push.
 
 ## Git
