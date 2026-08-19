@@ -13,6 +13,39 @@ UIThreadInvokeExample is an example executable to check how to invoke a GUI acti
 [![Patreon](https://img.shields.io/badge/Patreon-F96854?logo=patreon&logoColor=white)](https://patreon.com/SeppPennerOpenSourceDevelopment)
 [![PayPal](https://img.shields.io/badge/PayPal-00457C?logo=paypal&logoColor=white)](https://paypal.me/th070795)
 
+## Basic usage
+```csharp
+// UiThreadInvoke is an extension method on Control, so it works on a form and on any control.
+private void DoWork(object? sender, DoWorkEventArgs e)
+{
+    // Runs on the UI thread, no matter which thread got here.
+    this.UiThreadInvoke(() => this.labelTest.Text = "Working...");
+
+    var result = SomethingExpensive();
+
+    this.UiThreadInvoke(
+        () =>
+        {
+            // Reading a control is a cross thread access as well, not only writing one.
+            var text = this.textBoxTest.Text;
+            this.labelTest.Text = string.Concat(text, " ", result);
+        });
+}
+```
+
+## Additional information
+The whole example is the extension method in [UiThreadInvokeClass.cs](https://github.com/SeppPenner/UIThreadInvokeExample/blob/master/src/UIThreadInvokeExample/UiThreadInvokeClass.cs),
+which is a single file to copy. It marshals the code onto the UI thread when the calling thread is
+not the one that owns the window handle, and it runs the code directly when it already is. A control
+that is disposed makes the call end without running the code, which is the case a worker runs into
+when the form was closed while the work was still going.
+
+[UIThreadInvokeTest.cs](https://github.com/SeppPenner/UIThreadInvokeExample/blob/master/src/UIThreadInvokeExample/UIThreadInvokeTest.cs)
+shows the same work twice, once in a `BackgroundWorker` and once in a plain `Thread`. The worker
+brings two things the thread does not have: a cancellation flag, and `ProgressChanged`, which is
+raised on the thread that called `RunWorkerAsync` and therefore needs no `UiThreadInvoke` at all.
+Everything the plain thread touches has to be marshalled by hand.
+
 Change history
 --------------
 
