@@ -69,7 +69,7 @@ dotnet build src/UIThreadInvokeExample.sln
 dotnet test src/UIThreadInvokeExample.sln
 ```
 
-- Single target framework `net10.0-windows` in both projects, no multi-targeting. There is no
+- Single target framework `net11.0-windows` in both projects, no multi-targeting. There is no
   `RuntimeIdentifiers` and no publish step, `dotnet publish -r win-x64` restores the runtime pack on
   demand if anybody ever needs it.
 - All build properties live directly in the two `.csproj` files and are duplicated there. There is
